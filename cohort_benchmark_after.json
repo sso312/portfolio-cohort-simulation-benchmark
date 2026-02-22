@@ -1,0 +1,84 @@
+{
+  "params": {
+    "readmit_days": 30,
+    "age_threshold": 65,
+    "los_threshold": 7,
+    "gender": "all",
+    "icu_only": false,
+    "entry_filter": "all",
+    "outcome_filter": "all"
+  },
+  "runs": 3,
+  "results": {
+    "metrics_sql": {
+      "timings_ms": [
+        887.15,
+        879.79,
+        911.43
+      ],
+      "median_ms": 887.15,
+      "mean_ms": 892.79,
+      "row_counts": [
+        1,
+        1,
+        1
+      ]
+    },
+    "age_subgroup_sql": {
+      "timings_ms": [
+        595.5,
+        582.22,
+        585.09
+      ],
+      "median_ms": 585.09,
+      "mean_ms": 587.6,
+      "row_counts": [
+        3,
+        3,
+        3
+      ]
+    },
+    "gender_subgroup_sql": {
+      "timings_ms": [
+        612.41,
+        595.51,
+        613.51
+      ],
+      "median_ms": 612.41,
+      "mean_ms": 607.14,
+      "row_counts": [
+        2,
+        2,
+        2
+      ]
+    },
+    "comorbidity_subgroup_sql": {
+      "timings_ms": [
+        3865.58,
+        3480.2,
+        3481.84
+      ],
+      "median_ms": 3481.84,
+      "mean_ms": 3609.2,
+      "row_counts": [
+        5,
+        5,
+        5
+      ]
+    },
+    "life_table_sql": {
+      "timings_ms": [
+        396.82,
+        297.85,
+        482.39
+      ],
+      "median_ms": 396.82,
+      "mean_ms": 392.35,
+      "row_counts": [
+        137,
+        137,
+        137
+      ]
+    }
+  }
+}

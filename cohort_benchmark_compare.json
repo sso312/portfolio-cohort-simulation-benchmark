@@ -1,0 +1,70 @@
+{
+  "before_params": {
+    "readmit_days": 30,
+    "age_threshold": 65,
+    "los_threshold": 7,
+    "gender": "all",
+    "icu_only": false,
+    "entry_filter": "all",
+    "outcome_filter": "all"
+  },
+  "after_params": {
+    "readmit_days": 30,
+    "age_threshold": 65,
+    "los_threshold": 7,
+    "gender": "all",
+    "icu_only": false,
+    "entry_filter": "all",
+    "outcome_filter": "all"
+  },
+  "keys": [
+    "metrics_sql",
+    "age_subgroup_sql",
+    "gender_subgroup_sql",
+    "comorbidity_subgroup_sql",
+    "life_table_sql"
+  ],
+  "rows": [
+    {
+      "key": "metrics_sql",
+      "before_median_ms": 883.6,
+      "after_median_ms": 887.15,
+      "delta_ms": 3.55,
+      "improvement_pct": -0.4
+    },
+    {
+      "key": "age_subgroup_sql",
+      "before_median_ms": 607.7,
+      "after_median_ms": 585.09,
+      "delta_ms": -22.61,
+      "improvement_pct": 3.72
+    },
+    {
+      "key": "gender_subgroup_sql",
+      "before_median_ms": 638.9,
+      "after_median_ms": 612.41,
+      "delta_ms": -26.49,
+      "improvement_pct": 4.15
+    },
+    {
+      "key": "comorbidity_subgroup_sql",
+      "before_median_ms": 4715.8,
+      "after_median_ms": 3481.84,
+      "delta_ms": -1233.96,
+      "improvement_pct": 26.17
+    },
+    {
+      "key": "life_table_sql",
+      "before_median_ms": 374.4,
+      "after_median_ms": 396.82,
+      "delta_ms": 22.42,
+      "improvement_pct": -5.99
+    }
+  ],
+  "summary": {
+    "before_total_median_ms": 7220.4,
+    "after_total_median_ms": 5963.31,
+    "delta_total_ms": -1257.09,
+    "improvement_total_pct": 17.41
+  }
+}
