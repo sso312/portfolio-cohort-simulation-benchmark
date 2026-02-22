@@ -1,57 +1,81 @@
 ﻿# 코호트 시뮬레이션 SQL 성능 비교 포트폴리오
 
 ## 1. 프로젝트 개요
-- 개발 목적: 코호트 시뮬레이션 SQL의 인덱스 튜닝 전/후 성능을 정량 비교하고, 재현 가능한 비교 산출물을 제공한다.
-- 문제 정의: 코호트 시뮬레이션에서 특정 SQL(`comorbidity_subgroup_sql`)이 전체 응답 시간을 지배하는 병목이었다.
-- 해결 방식: 동일 파라미터, 동일 SQL 키 세트, 동일 반복 횟수(`runs=3`)로 전/후 결과를 JSON으로 기록하고 비교 스크립트로 표준화된 비교표를 생성했다.
+- 개발 목적: 코호트 시뮬레이션 SQL의 인덱스 튜닝 전/후 성능을 정량 비교하고 재현 가능한 증거(쿼리, JSON, 비교 리포트)를 남긴다.
+- 문제 정의: 코호트 시뮬레이션 SQL 중 `comorbidity_subgroup_sql`이 전체 실행 시간의 대부분을 차지했다.
+- 해결 방식:
+1. 기본 파라미터의 코호트 SQL 번들을 추출해 보관
+2. 병목 조건(`JOIN/WHERE`) 기반 인덱스 설계
+3. 동일 조건 `runs=3` median 기준 전/후 비교 자동화
 
 ## 2. 기술 스택
 - 사용 언어: Python 3
-- DB: Oracle (실측 생성 시)
+- DB: Oracle
 - 라이브러리: Python 표준 라이브러리(`argparse`, `json`, `statistics`, `time`, `pathlib`, `sys`)
 - 기타 환경:
-  - 전/후 JSON 비교 모드: DB 불필요
-  - 실측 모드(`--after-json` 생략): 원본 `text-to-sql/backend` 모듈 및 Oracle 연결 환경 필요
+1. 파일 비교 모드: DB 연결 없이 JSON 비교 가능
+2. 실측 모드: 원본 `text-to-sql/backend` 모듈 + Oracle 연결 필요
 
 ## 3. 파일 구조
 ```text
 .
 ├─ compare_cohort_benchmark.py
+├─ cohort_simulation_sql_default.sql
+├─ cohort_index_tuning_sso.sql
 ├─ cohort_benchmark_before.json
 ├─ cohort_benchmark_after.json
 └─ cohort_benchmark_compare.json
 ```
 
 파일별 역할
-- `compare_cohort_benchmark.py`: 전/후 벤치마크 JSON을 읽거나(after JSON 없으면 실측 수행) median 기반 비교표와 비교 JSON 생성.
-- `cohort_benchmark_before.json`: 인덱스 적용 전 기준 벤치마크 결과(기준선).
-- `cohort_benchmark_after.json`: 인덱스 적용 후 벤치마크 결과.
-- `cohort_benchmark_compare.json`: 전/후 결과를 합산/차이/개선율로 정규화한 비교 산출물.
+- `compare_cohort_benchmark.py`: 전/후 벤치마크 JSON 비교 또는 after 실측 실행 후 비교표 생성
+- `cohort_simulation_sql_default.sql`: 코호트 시뮬레이션 SQL 번들(기본 파라미터, 실제 코드 생성본)
+- `cohort_index_tuning_sso.sql`: 병목 완화를 위한 인덱스 생성/검증 SQL
+- `cohort_benchmark_before.json`: 인덱스 적용 전 기준값
+- `cohort_benchmark_after.json`: 인덱스 적용 후 실측값
+- `cohort_benchmark_compare.json`: 전/후 차이 및 개선율 결과
 
 ## 4. 주요 로직 설명
-1. 입력 파싱
-- `--before-json`은 필수.
-- `--after-json`이 있으면 파일 비교, 없으면 실측 수행.
+### 4.1 코호트 시뮬레이션 SQL 번들
+- 파일: `cohort_simulation_sql_default.sql`
+- 포함 쿼리:
+1. `metrics_sql`
+2. `age_subgroup_sql`
+3. `gender_subgroup_sql`
+4. `comorbidity_subgroup_sql`
+5. `life_table_sql`
+- 생성 기준 파라미터: `readmit_days=30`, `age_threshold=65`, `los_threshold=7`, `gender=all`, `icu_only=false`, `entry_filter=all`, `outcome_filter=all`
 
-2. 실측 경로(`--after-json` 미지정)
-- `CohortParams`와 `_cohort_sql_bundle`로 SQL 세트 생성.
-- SQL 키(`metrics_sql`, `age_subgroup_sql`, `gender_subgroup_sql`, `comorbidity_subgroup_sql`, `life_table_sql`)를 각 `runs` 횟수만큼 실행.
-- 각 SQL의 `timings_ms`, `median_ms`, `mean_ms`, `row_counts`를 수집.
+### 4.2 병목 지점과 인덱스 적용 이유
+- 병목 SQL: `comorbidity_subgroup_sql`
+- 병목 구간(핵심):
+1. `DIAGNOSES_ICD d JOIN (SELECT DISTINCT HADM_ID FROM cohort) ch ON ch.HADM_ID = d.HADM_ID`
+2. `UPPER(REPLACE(NVL(d.ICD_CODE, ''), '.', '')) LIKE 'prefix%'` 패턴의 다중 플래그 계산
+- 병목 원인:
+1. 대용량 `DIAGNOSES_ICD` 스캔 + 그룹화 비용
+2. 문자열 정규화 함수가 포함된 조건으로 일반 인덱스 활용 제한
 
-3. 비교 계산
-- `delta_ms = after_median_ms - before_median_ms`
-- `improvement_pct = ((before - after) / before) * 100`
-- SQL별 결과와 전체 합계(총 median)를 함께 계산.
+적용한 인덱스 (파일: `cohort_index_tuning_sso.sql`)
+```sql
+CREATE INDEX SSO.IDX_DIAG_HADM_CODE_NORM
+    ON SSO.DIAGNOSES_ICD (HADM_ID, UPPER(REPLACE(NVL(ICD_CODE, ''), '.', '')));
 
-4. 출력
-- Markdown 표 출력
-- 비교 JSON 출력 및 선택 저장(`--save-compare-json`)
+CREATE INDEX SSO.IDX_PAT_AGE_GENDERN_SUBJ
+    ON SSO.PATIENTS (ANCHOR_AGE, UPPER(TRIM(GENDER)), SUBJECT_ID);
+
+CREATE INDEX SSO.IDX_ADM_LOS_EXPR
+    ON SSO.ADMISSIONS ((CAST(DISCHTIME AS DATE) - CAST(ADMITTIME AS DATE)));
+```
+
+실행계획 근거(적용 후 관측)
+1. `INDEX FAST FULL SCAN | IDX_DIAG_HADM_CODE_NORM`
+2. `INDEX RANGE SCAN | IDX_PAT_AGE_GENDERN_SUBJ`
 
 ## 5. 실행 방법
 사전 준비
 - Python 3.x
 
-A. 저장된 전/후 결과만 비교(DB 불필요)
+A. 저장된 전/후 결과만 비교 (DB 불필요)
 ```bash
 python compare_cohort_benchmark.py \
   --before-json cohort_benchmark_before.json \
@@ -59,7 +83,7 @@ python compare_cohort_benchmark.py \
   --save-compare-json cohort_benchmark_compare.json
 ```
 
-B. after를 실측으로 새로 생성(원본 백엔드/DB 환경 필요)
+B. after 결과를 실측으로 재생성 (DB 필요)
 ```bash
 python compare_cohort_benchmark.py \
   --before-json cohort_benchmark_before.json \
@@ -71,7 +95,7 @@ python compare_cohort_benchmark.py \
 ## 6. 실행 전/후 결과 비교
 실험 조건
 - 파라미터: `readmit_days=30`, `age_threshold=65`, `los_threshold=7`, `gender=all`, `icu_only=false`, `entry_filter=all`, `outcome_filter=all`
-- 반복 횟수: `runs=3`
+- 반복: `runs=3`
 - 지표: SQL별 `median_ms`
 
 핵심 상태 변화
@@ -96,9 +120,9 @@ SQL별 상세 결과
 
 ## 7. 성능 및 개선 포인트
 - 개선 가능 부분:
-  - `metrics_sql`, `life_table_sql`은 소폭 악화 구간이 있어 실행계획 고정/통계 갱신 주기/메모리 설정 점검 필요.
-  - 동일 조건에서 `runs`를 10 이상으로 늘려 분산(표준편차) 기반 신뢰구간을 추가하면 신뢰도 상승.
+1. `metrics_sql`, `life_table_sql`은 변동성이 있어 통계 갱신 주기/플랜 안정화 점검 필요
+2. `runs` 확장(예: 10회 이상)과 p95 지표 추가로 신뢰도 향상
 - 확장 방향:
-  - 비교 리포트를 HTML/PNG로 자동 산출해 배포 문서화.
-  - 인덱스 세트별 A/B 실험(인덱스 조합별) 자동화.
-  - CI 파이프라인에 성능 회귀 테스트를 연동해 임계치 초과 시 실패 처리.
+1. 인덱스 조합별 A/B 자동 실험 파이프라인
+2. 실행계획(`DBMS_XPLAN`)과 성능 지표를 함께 버전 관리
+3. CI에 성능 회귀 테스트 임계치 적용
